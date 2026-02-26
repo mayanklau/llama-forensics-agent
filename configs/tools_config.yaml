@@ -1,0 +1,176 @@
+tools:
+  disk_analyzer:
+    name: "Disk Image Analyzer"
+    description: "Analyzes disk images (E01, raw, VMDK) for forensic artifacts including deleted files, file system metadata, slack space, and alternate data streams."
+    parameters:
+      - name: image_path
+        type: string
+        required: true
+        description: "Path to disk image file"
+      - name: analysis_type
+        type: string
+        required: true
+        enum: [full_scan, deleted_files, file_carving, metadata, slack_space, ads, mft_analysis]
+      - name: output_format
+        type: string
+        default: "json"
+        enum: [json, csv, timeline]
+
+  memory_analyzer:
+    name: "Memory Dump Analyzer"
+    description: "Analyzes RAM dumps using Volatility3 for process trees, network connections, injected code, rootkits, and credential extraction."
+    parameters:
+      - name: dump_path
+        type: string
+        required: true
+      - name: profile
+        type: string
+        required: false
+        description: "OS profile (auto-detected if not specified)"
+      - name: plugins
+        type: list
+        default: [pslist, pstree, netscan, malfind, dlllist, handles, cmdline]
+
+  network_forensics:
+    name: "Network Forensics Analyzer"
+    description: "Analyzes PCAP files, NetFlow data, and DNS logs for C2 communication, data exfiltration, lateral movement, and protocol anomalies."
+    parameters:
+      - name: pcap_path
+        type: string
+        required: true
+      - name: analysis_type
+        type: string
+        enum: [full, c2_detection, exfiltration, dns_tunnel, protocol_anomaly, session_reconstruction]
+      - name: filter_expression
+        type: string
+        required: false
+
+  malware_triage:
+    name: "Malware Triage Engine"
+    description: "Performs static and behavioral analysis of suspicious files including PE analysis, string extraction, import analysis, entropy measurement, and sandbox detonation."
+    parameters:
+      - name: file_path
+        type: string
+        required: true
+      - name: analysis_depth
+        type: string
+        default: "standard"
+        enum: [quick, standard, deep]
+      - name: sandbox
+        type: boolean
+        default: false
+
+  timeline_builder:
+    name: "Super Timeline Builder"
+    description: "Constructs unified forensic timelines from multiple evidence sources, correlating file system, registry, event log, and network timestamps."
+    parameters:
+      - name: sources
+        type: list
+        required: true
+        description: "List of evidence source paths"
+      - name: time_range
+        type: object
+        required: false
+        properties:
+          start: { type: string, format: datetime }
+          end: { type: string, format: datetime }
+      - name: pivot_events
+        type: list
+        required: false
+
+  registry_parser:
+    name: "Windows Registry Parser"
+    description: "Parses Windows registry hives for persistence mechanisms, user activity, installed software, network configurations, and USB device history."
+    parameters:
+      - name: hive_path
+        type: string
+        required: true
+      - name: analysis_type
+        type: string
+        enum: [persistence, user_activity, installed_software, network, usb_devices, full]
+
+  log_analyzer:
+    name: "Log Correlation Engine"
+    description: "Analyzes and correlates security logs from Windows Event Logs, Syslog, Apache/Nginx, and cloud audit trails."
+    parameters:
+      - name: log_sources
+        type: list
+        required: true
+      - name: correlation_rules
+        type: list
+        required: false
+      - name: time_window
+        type: string
+        default: "24h"
+
+  evidence_collector:
+    name: "Evidence Chain-of-Custody Manager"
+    description: "Manages forensic evidence with cryptographic hashing, chain-of-custody documentation, and evidence integrity verification."
+    parameters:
+      - name: action
+        type: string
+        required: true
+        enum: [collect, verify, document, export_report]
+      - name: evidence_paths
+        type: list
+        required: true
+      - name: case_id
+        type: string
+        required: true
+
+  ioc_extractor:
+    name: "IOC Extractor & Enricher"
+    description: "Extracts Indicators of Compromise (IPs, domains, hashes, URLs, email addresses) and enriches them with threat intelligence."
+    parameters:
+      - name: source
+        type: string
+        required: true
+        description: "Text, file path, or artifact to extract IOCs from"
+      - name: enrich
+        type: boolean
+        default: true
+      - name: ti_sources
+        type: list
+        default: [virustotal, otx, abuseipdb]
+
+  yara_scanner:
+    name: "YARA Rule Scanner"
+    description: "Scans files and memory regions against YARA rules for malware signatures, suspicious patterns, and custom detection rules."
+    parameters:
+      - name: target
+        type: string
+        required: true
+      - name: rules_path
+        type: string
+        default: "rules/yara/"
+      - name: recursive
+        type: boolean
+        default: true
+
+  hash_analyzer:
+    name: "File Hash Analyzer"
+    description: "Computes and analyzes file hashes (MD5, SHA1, SHA256, ssdeep) with fuzzy matching and known-good/bad database lookups."
+    parameters:
+      - name: file_path
+        type: string
+        required: true
+      - name: algorithms
+        type: list
+        default: [md5, sha1, sha256, ssdeep]
+      - name: lookup_databases
+        type: list
+        default: [nsrl, virustotal]
+
+  browser_forensics:
+    name: "Browser Artifact Analyzer"
+    description: "Recovers and analyzes browser artifacts including history, cache, cookies, downloads, saved passwords, and session data."
+    parameters:
+      - name: browser_data_path
+        type: string
+        required: true
+      - name: browsers
+        type: list
+        default: [chrome, firefox, edge]
+      - name: artifact_types
+        type: list
+        default: [history, cache, cookies, downloads, sessions, autofill]

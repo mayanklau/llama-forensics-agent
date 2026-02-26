@@ -1,0 +1,122 @@
+version: "3.9"
+
+services:
+  # ─── Forensics Agent API ──────────────────────────────────
+  forensics-agent:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    container_name: forensics-agent
+    ports:
+      - "8000:8000"
+    volumes:
+      - model-data:/app/models
+      - evidence-data:/app/evidence
+      - case-data:/app/data
+      - report-data:/app/reports
+    environment:
+      - AGENT_CONFIG=/app/configs/agent_config.yaml
+      - MODEL_PATH=/app/models/forensics-llama-3b-lora
+      - CUDA_VISIBLE_DEVICES=0
+      - LOG_LEVEL=INFO
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      - redis
+
+  # ─── vLLM Inference Server (optional high-throughput) ─────
+  vllm-server:
+    image: vllm/vllm-openai:latest
+    container_name: vllm-forensics
+    ports:
+      - "8001:8000"
+    volumes:
+      - model-data:/models
+    environment:
+      - MODEL_NAME=/models/forensics-llama-3b-merged
+      - MAX_MODEL_LEN=8192
+      - GPU_MEMORY_UTILIZATION=0.85
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - vllm  # Only start with: docker compose --profile vllm up
+
+  # ─── Redis (working memory + task queue) ──────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: forensics-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+
+  # ─── PostgreSQL (case memory persistence) ─────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: forensics-db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=forensics_cases
+      - POSTGRES_USER=forensics
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-changeme}
+    restart: unless-stopped
+    profiles:
+      - production
+
+  # ─── Training Job (one-off) ───────────────────────────────
+  training:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    container_name: forensics-training
+    volumes:
+      - model-data:/app/models
+      - training-data:/app/data
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - WANDB_API_KEY=${WANDB_API_KEY:-}
+    command: >
+      python -m src.training.finetune_llama
+        --base_model meta-llama/Llama-3.2-3B-Instruct
+        --dataset /app/data/synthetic/forensics_train.jsonl
+        --output_dir /app/models/forensics-llama-3b-lora
+        --epochs 3
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - training
+
+volumes:
+  model-data:
+  evidence-data:
+  case-data:
+  report-data:
+  redis-data:
+  pg-data:
+  training-data:

@@ -1,0 +1,63 @@
+agent:
+  name: "forensics-agent"
+  version: "1.0.0"
+  description: "Llama-based Cyber Forensics Agent for Agentic SOC"
+  
+  model:
+    base_model: "meta-llama/Llama-3.2-3B-Instruct"
+    lora_path: "models/forensics-llama-3b-lora"
+    quantization: "4bit"  # none, 4bit, 8bit, gptq
+    max_seq_length: 8192
+    temperature: 0.1
+    top_p: 0.9
+    max_new_tokens: 2048
+    device_map: "auto"
+  
+  react:
+    max_iterations: 15
+    max_retries: 3
+    thought_budget: 5  # max consecutive thoughts before action
+    confidence_threshold: 0.85
+    enable_self_reflection: true
+    enable_backtracking: true
+  
+  memory:
+    bead_memory:
+      max_beads: 1000
+      max_chains: 100
+      correlation_threshold: 0.7
+      decay_rate: 0.95
+    working_memory:
+      max_entries: 50
+      ttl_seconds: 3600
+    case_memory:
+      backend: "sqlite"  # sqlite, postgres, chromadb
+      db_path: "data/case_memory.db"
+  
+  tools:
+    enabled:
+      - disk_analyzer
+      - memory_analyzer
+      - network_forensics
+      - malware_triage
+      - timeline_builder
+      - registry_parser
+      - log_analyzer
+      - evidence_collector
+      - ioc_extractor
+      - yara_scanner
+      - hash_analyzer
+      - browser_forensics
+    timeout_seconds: 300
+    max_concurrent: 4
+
+logging:
+  level: "INFO"
+  format: "json"
+  file: "logs/forensics_agent.log"
+
+api:
+  host: "0.0.0.0"
+  port: 8800
+  workers: 4
+  cors_origins: ["*"]

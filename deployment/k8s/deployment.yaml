@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forensics-agent
+  namespace: agentic-soc
+  labels:
+    app: forensics-agent
+    component: agent
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: forensics-agent
+  template:
+    metadata:
+      labels:
+        app: forensics-agent
+        component: agent
+    spec:
+      serviceAccountName: forensics-agent
+      containers:
+        - name: forensics-agent
+          image: registry.internal/agentic-soc/forensics-agent:latest
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: AGENT_CONFIG
+              value: /app/configs/agent_config.yaml
+            - name: MODEL_PATH
+              value: /models/forensics-llama-3b-lora
+            - name: LOG_LEVEL
+              value: INFO
+            - name: REDIS_URL
+              value: redis://forensics-redis:6379
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: forensics-db-secret
+                  key: connection-string
+          resources:
+            requests:
+              memory: "4Gi"
+              cpu: "2"
+              nvidia.com/gpu: "1"
+            limits:
+              memory: "8Gi"
+              cpu: "4"
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: model-storage
+              mountPath: /models
+              readOnly: true
+            - name: evidence-storage
+              mountPath: /evidence
+            - name: config
+              mountPath: /app/configs
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: forensics-model-pvc
+        - name: evidence-storage
+          persistentVolumeClaim:
+            claimName: forensics-evidence-pvc
+        - name: config
+          configMap:
+            name: forensics-agent-config
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      nodeSelector:
+        accelerator: nvidia-gpu
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forensics-agent
+  namespace: agentic-soc
+spec:
+  selector:
+    app: forensics-agent
+  ports:
+    - port: 80
+      targetPort: 8000
+      protocol: TCP
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: forensics-agent-hpa
+  namespace: agentic-soc
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: forensics-agent
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Pods
+      pods:
+        metric:
+          name: active_investigations
+        target:
+          type: AverageValue
+          averageValue: "3"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forensics-model-pvc
+  namespace: agentic-soc
+spec:
+  accessModes:
+    - ReadOnlyMany
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: fast-ssd
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forensics-evidence-pvc
+  namespace: agentic-soc
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 100Gi
+  storageClassName: standard
